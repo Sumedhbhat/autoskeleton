@@ -5,7 +5,7 @@ import { makeUser, maya } from "../demo/model.ts";
 import { fake } from "@autoskeleton/core";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import "@angular/compiler";
+import { Element, HtmlParser, Text } from "@angular/compiler";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { renderApplication } from "@angular/platform-server";
 import { Profile as AngularProfile } from "../demo/angular/dist/angular/Profile.js";
@@ -60,6 +60,31 @@ const profiles = {
   vue: (props) => renderVue(h(VueProfile, props)),
 };
 
+// Frameworks insert hydration comments between text nodes. Read the live
+// region's text from parsed HTML without rewriting the server output.
+function statusText(html) {
+  const { rootNodes, errors } = new HtmlParser().parse(html, "profile.html");
+  assert.deepEqual(errors, []);
+  const statuses = [];
+  function visit(nodes) {
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      if (node.attrs.some((attr) => attr.name === "role" && attr.value === "status")) {
+        statuses.push(node);
+      }
+      visit(node.children);
+    }
+  }
+  visit(rootNodes);
+  assert.equal(statuses.length, 1, html);
+  return statuses[0].children.filter((node) => node instanceof Text).map((node) => node.value).join("");
+}
+
+test("status text ignores multiline hydration comments and preserves escaped text", () => {
+  const html = '<span role="status">Loading<!-- marker\ncontinued --> &lt;profile&gt;</span>';
+  assert.equal(statusText(html), "Loading <profile>");
+});
+
 test("all adapter workspaces have playground, browser and server coverage", () => {
   const adapters = root.workspaces.filter((dir) => dir !== "packages/core");
   assert.deepEqual(new Set(frameworkNames.map((name) => "packages/" + name)), new Set(adapters));
@@ -76,8 +101,7 @@ for (const framework of frameworkNames) {
       assert.match(wrapper, /display:\s*contents/);
       assert.ok(html.includes(user?.name ?? fake.name()), html);
       assert.equal(html.includes("data-autoskeleton-layer"), busy, html);
-      const status = html.match(/<span[^>]*role="status"[^>]*>(.*?)<\/span>/)?.[1];
-      assert.equal(status?.replace(/<!--.*?-->/g, ""), busy ? "Loading profile" : "", html);
+      assert.equal(statusText(html), busy ? "Loading profile" : "", html);
       assert.doesNotMatch(html, /data-bone|data-measured/);
       if (busy) {
         assert.match(wrapper, /aria-busy="true"/);
