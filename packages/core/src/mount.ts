@@ -77,8 +77,13 @@ function paint(bone: Bone, layout: BoneLayout) {
 }
 
 /**
- * Mount only while busy. The adapter owns both sibling elements, including
- * SSR attributes. Only the layer's children are managed imperatively here.
+ * Adapters render [data-autoskeleton] and, only while busy, its next sibling
+ * [data-autoskeleton-layer]. Keep the optional status outside both. The layer
+ * must retain its 1px box even inside another busy wrapper (see styles.ts).
+ *
+ * Mount after rendering busy content, before paint. Return this cleanup on
+ * re-render or unmount. Commit the new aria-busy and image src in the same
+ * update so the cleanup microtask sees the final state before the next paint.
  */
 export function mountSkeleton(content: HTMLElement, layer: HTMLElement, options: SkeletonOptions = {}) {
   for (const image of content.querySelectorAll<HTMLImageElement>("img[data-autoskeleton-image]")) {

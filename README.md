@@ -226,12 +226,39 @@ npm run test:ssr        # core and framework server rendering tests after build
 npx playwright install chromium
 npm test                # builds the packages and runs browser tests
 npm run check:package   # validate package contents and declarations
-npm pack --workspaces   # produce five local tarballs
+mkdir -p dist
+npm pack --workspaces --pack-destination dist
+node scripts/test-tarballs.mjs  # rerun server tests against the packed files
 ```
 
 Run `CAPTURE=1 npm test` to regenerate the example screenshots. To try a local
 tarball in another project, install the core tarball and the relevant adapter
 tarball together. Release CI stamps the same version on every package and
 pins the adapters to that exact core version. npm publication is opt-in.
+
+### Maintaining an adapter
+
+Shared loading rules, measurements and image handling live in `packages/core`.
+Each adapter owns its framework's markup and lifecycle. The playground keeps
+the same directory names under `demo/`. Its [framework entries](demo/frameworks.ts)
+select the app and source files and drive the browser test matrix.
+
+1. Add `packages/<name>` to the root workspaces after core. Give the adapter
+   an exact dependency on the core version and declare its framework as a peer.
+2. Use `resolveSkeleton` to select the value and busy flag. Keep the content
+   mounted in a `data-autoskeleton` wrapper with `display: contents`. While
+   busy, set `aria-busy`, `aria-hidden`, `inert` and `visibility: hidden`.
+   Render the `data-autoskeleton-layer` sibling only while busy. Keep a labeled
+   status region outside both elements and clear its text on reveal.
+3. Call `mountSkeleton` after rendering busy content and before paint. Run its
+   cleanup when leaving that state or unmounting. Commit the new busy flag
+   and image source in the same update. A microtask checks which images still
+   need a fill before the browser paints.
+4. Add the examples and register their lazy imports in `demo/frameworks.ts`.
+   Add the native server renderer to `tests/ssr.test.mjs`. Run the checks above
+   and verify the oldest supported framework version in CI.
+5. Add the example and screenshot to the adapter table. Release CI derives
+   package order from the root workspaces, with core first. Each new npm
+   package needs its initial publication and trusted publisher setup.
 
 MIT © Sumedh Bhat

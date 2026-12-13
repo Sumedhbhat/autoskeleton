@@ -202,7 +202,7 @@ function radiusCss(cs: CSSStyleDeclaration, rect: Rect): string | undefined {
   const h = rect.bottom - rect.top;
   const first = parts[0]!;
   if (parts.every((p) => p === first)) {
-    if (first.endsWith("%") && parseFloat(first) >= 50) return "9999px";
+    if (first.endsWith("%")) return parseFloat(first) >= 50 ? "9999px" : first;
     if (parseFloat(first) >= Math.min(w, h) / 2) return "9999px";
     return first;
   }
@@ -307,9 +307,18 @@ function isLeafish(el: Element): boolean {
 
 export function measureBones(roots: Iterable<Node>, origin: { left: number; top: number }, opts: MeasureOptions = {}): BoneLayout {
   const { scaleX = 1, scaleY = 1 } = opts;
-  const textHeight = (opts.textHeight ?? 0.72) * scaleY;
+  // DOM rects are viewport pixels. Convert them at the boundary so corners,
+  // text gaps and control sizes all use the same local units as computed CSS.
+  const local = (r: Rect): Rect => ({
+    left: (r.left - origin.left) / scaleX,
+    right: (r.right - origin.left) / scaleX,
+    top: (r.top - origin.top) / scaleY,
+    bottom: (r.bottom - origin.top) / scaleY,
+  });
+  const initialClip = opts.clip ? local(opts.clip) : null;
+  const textHeight = opts.textHeight ?? 0.72;
   const surfaces = opts.surfaces ?? true;
-  const maxControlHeight = (opts.maxControlHeight ?? 56) * scaleY;
+  const maxControlHeight = opts.maxControlHeight ?? 56;
 
   const blocks: Bone[] = [];
   const surfaceBones: Bone[] = [];
@@ -327,8 +336,8 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
   const pushBlock = (rect: Rect, cs: CSSStyleDeclaration | null, clip: Clip | null, kind: BoneKind = "block") => {
     const b: Bone = {
       kind,
-      x: rect.left - origin.left,
-      y: rect.top - origin.top,
+      x: rect.left,
+      y: rect.top,
       w: rect.right - rect.left,
       h: rect.bottom - rect.top,
     };
@@ -347,9 +356,9 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
       range.selectNodeContents(node);
       const rects = range.getClientRects();
       for (let i = 0; i < rects.length; i++) {
-        const cr = rects[i]!;
-        if (cr.width < 1 || cr.height < 1) continue;
-        const r = intersect({ left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom }, clip);
+        const cr = local(rects[i]!);
+        if (cr.right - cr.left < 1 || cr.bottom - cr.top < 1) continue;
+        const r = intersect(cr, clip);
         if (!r) continue;
         texts.push({ ...r, fontSize, block });
         grow(r);
@@ -374,12 +383,12 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
     const br = el.getBoundingClientRect();
     if (cull && (br.bottom < cull.top || br.top > cull.bottom || br.right < cull.left || br.left > cull.right)) {
       if (br.width || br.height) {
-        grow(br);
+        grow(local(br));
         culled = true;
       }
       return;
     }
-    const rect = intersect({ left: br.left, top: br.top, right: br.right, bottom: br.bottom }, clip);
+    const rect = intersect(local(br), clip);
     const ownFont = parseFloat(cs.fontSize) || fontSize;
 
     if (hint === "keep") {
@@ -427,7 +436,7 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
         !tableish &&
         h <= maxControlHeight &&
         isLeafish(el) &&
-        (cs.display.startsWith("inline") || w <= 240 * scaleX || CONTROL_ROLES.has(el.getAttribute("role") || ""));
+        (cs.display.startsWith("inline") || w <= 240 || CONTROL_ROLES.has(el.getAttribute("role") || ""));
       if (isControl && hint !== "surface") {
         // Buttons, chips, badges, pills: one rounded block.
         pushBlock(rect, cs, clip);
@@ -437,8 +446,8 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
       if (surfaces) {
         const s: Bone = {
           kind: "surface",
-          x: rect.left - origin.left,
-          y: rect.top - origin.top,
+          x: rect.left,
+          y: rect.top,
           w: rect.right - rect.left,
           h,
         };
@@ -474,7 +483,7 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
     for (const root of list) {
       const parentFont =
         root.parentElement ? parseFloat(getComputedStyle(root.parentElement).fontSize) || rootFont : rootFont;
-      walk(root, opts.clip ?? null, parentFont, ++blockSeq);
+      walk(root, initialClip, parentFont, ++blockSeq);
     }
   } finally {
     unpark();
@@ -485,31 +494,29 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
     const barH = Math.min(lineH, Math.max(4, t.fontSize * textHeight));
     return {
       kind: "text",
-      x: t.left - origin.left,
-      y: t.top - origin.top + (lineH - barH) / 2,
+      x: t.left,
+      y: t.top + (lineH - barH) / 2,
       w: t.right - t.left,
       h: barH,
       ...(opts.textRadius ? { r: opts.textRadius } : {}),
     };
   });
 
-  // Clip and merge in viewport coordinates. Convert the final geometry
-  // once so positioning inside a transformed ancestor won't scale it twice.
   const bones = [...surfaceBones, ...blocks, ...textBones];
   for (const bone of bones) {
-    bone.x = round(bone.x / scaleX);
-    bone.y = round(bone.y / scaleY);
-    bone.w = round(bone.w / scaleX);
-    bone.h = round(bone.h / scaleY);
+    bone.x = round(bone.x);
+    bone.y = round(bone.y);
+    bone.w = round(bone.w);
+    bone.h = round(bone.h);
   }
   if (bounds.left === Infinity) return { bones, width: 0, height: 0, left: 0, top: 0 };
   return {
     bones,
     ...(culled ? { culled } : {}),
-    left: round((bounds.left - origin.left) / scaleX),
-    top: round((bounds.top - origin.top) / scaleY),
-    width: round((bounds.right - bounds.left) / scaleX),
-    height: round((bounds.bottom - bounds.top) / scaleY),
+    left: round(bounds.left),
+    top: round(bounds.top),
+    width: round(bounds.right - bounds.left),
+    height: round(bounds.bottom - bounds.top),
   };
 }
 

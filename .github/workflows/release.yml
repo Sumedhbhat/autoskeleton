@@ -70,6 +70,8 @@ jobs:
   package:
     name: Build package
     needs: version
+    outputs:
+      packages: ${{ steps.pack.outputs.packages }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -100,13 +102,19 @@ jobs:
           test "$(node -p 'require("@autoskeleton/core").version')" = "$VERSION"
 
       - name: Pack
+        id: pack
         run: |
           mkdir -p out
           npm pack --workspaces --pack-destination out
-          for name in core react angular svelte vue; do
-            tar -xOzf "out/autoskeleton-$name-$VERSION.tgz" package/VERSION | grep -qx "$VERSION"
+          names=$(jq -r '.workspaces | map(ltrimstr("packages/")) | join(" ")' package.json)
+          echo "packages=$names" >> "$GITHUB_OUTPUT"
+          for name in $names; do
+            tar -xOzf "out/autoskeleton-$name-$VERSION.tgz" package/VERSION | grep -Fxq "$VERSION"
           done
           (cd out && sha256sum autoskeleton-*.tgz > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Test the packaged adapters in a consumer project
+        run: node scripts/test-tarballs.mjs out
 
       - name: Upload package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -130,6 +138,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.version.outputs.version }}
       CHANNEL: ${{ needs.version.outputs.channel }}
+      PACKAGES: ${{ needs.package.outputs.packages }}
     steps:
       - name: Download package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -152,7 +161,12 @@ jobs:
           fi
           prerelease=""
           [ "$CHANNEL" = nightly ] && prerelease="--prerelease"
-          notes="Install @autoskeleton/react@$VERSION, @autoskeleton/angular@$VERSION, @autoskeleton/svelte@$VERSION or @autoskeleton/vue@$VERSION."
+          notes="Choose one adapter for your app."
+          for name in $PACKAGES; do
+            if [ "$name" != core ]; then
+              notes+=$'\n'"- @autoskeleton/$name@$VERSION"
+            fi
+          done
           gh release create "$tag" out/* --target "$GITHUB_SHA" --title "autoskeleton $VERSION" \
             --notes "$notes" --generate-notes $prerelease
 
@@ -165,7 +179,7 @@ jobs:
           tag=latest
           [ "$CHANNEL" = nightly ] && tag=nightly
           # Publish the exact core dependency first. A retry skips existing versions.
-          for name in core react angular svelte vue; do
+          for name in $PACKAGES; do
             package="@autoskeleton/$name"
             url="https://registry.npmjs.org/@autoskeleton%2f$name"
             if ! curl -fsS -o packument.json -H 'Accept: application/vnd.npm.install-v1+json' "$url"; then

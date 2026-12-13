@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makeUser } from "../demo/model.ts";
+import { frameworkNames } from "../demo/frameworks.ts";
+import { makeUser, maya } from "../demo/model.ts";
+import { fake } from "@autoskeleton/core";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { Skeleton, fake } from "@autoskeleton/react";
 import "@angular/compiler";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { renderApplication } from "@angular/platform-server";
-import { Profile } from "../demo/angular/dist/angular/Profile.js";
+import { Profile as AngularProfile } from "../demo/angular/dist/angular/Profile.js";
+import { Named as AngularNamed } from "../demo/angular/dist/angular/Named.js";
 import { h } from "vue";
 import { renderToString as renderVue } from "vue/server-renderer";
 import { Skeleton as VueSkeleton } from "@autoskeleton/vue";
@@ -15,58 +17,87 @@ import vue from "@vitejs/plugin-vue";
 import { build } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { render } from "svelte/server";
+import root from "../package.json" with { type: "json" };
 
-function checkLoading(html) {
-  assert.ok(html.includes(fake.name()), html);
-  assert.match(html, /aria-busy="true"/);
-  assert.match(html, /aria-hidden="true"/);
-  assert.match(html, /\binert\b/);
-  assert.match(html, /visibility:\s*hidden/);
-  assert.doesNotMatch(html, /data-bone|data-measured/);
+// Use the same components as the playground. Angular is compiled by demo:compile.
+await build({
+  configFile: false,
+  plugins: [svelte(), vue()],
+  build: {
+    ssr: true, outDir: "tests/dist/ssr",
+    rolldownOptions: { input: {
+      react: "demo/react/Profile.tsx",
+      reactNamed: "demo/react/Named.tsx",
+      svelte: "demo/svelte/Profile.svelte",
+      svelteNamed: "demo/svelte/Named.generated.svelte",
+      vue: "demo/vue/Profile.vue",
+      vueNamed: "demo/vue/Named.vue",
+    } },
+  },
+  ssr: { noExternal: ["@autoskeleton/svelte"] },
+  logLevel: "error",
+});
+const { Profile: ReactProfile } = await import("./dist/ssr/react.js");
+const { Named: ReactNamed } = await import("./dist/ssr/reactNamed.js");
+const { default: SvelteProfile } = await import("./dist/ssr/svelte.js");
+const { default: SvelteNamed } = await import("./dist/ssr/svelteNamed.js");
+const { default: VueProfile } = await import("./dist/ssr/vue.js");
+const { default: VueNamed } = await import("./dist/ssr/vueNamed.js");
+
+function renderAngular(Component, props) {
+  return renderApplication(async (context) => {
+    const app = await bootstrapApplication(Component, {}, context);
+    for (const [key, value] of Object.entries(props)) app.components[0].setInput(key, value);
+    app.tick();
+    return app;
+  }, { document: "<profile-demo></profile-demo>", url: "http://localhost/", allowedHosts: ["localhost"] });
 }
 
-test("React server rendering", () => {
-  const profile = (data) => renderToString(createElement(Skeleton, {
-    data, placeholder: fake.name(),
-  }, (name) => createElement("strong", null, name)));
-  checkLoading(profile(null));
-  assert.match(profile("Ada"), /<strong>Ada<\/strong>/);
-  assert.doesNotMatch(profile("Ada"), /aria-hidden|inert/);
+const profiles = {
+  react: (props) => renderToString(createElement(ReactProfile, props)),
+  angular: (props) => renderAngular(AngularProfile, props),
+  svelte: (props) => render(SvelteProfile, { props }).body,
+  vue: (props) => renderVue(h(VueProfile, props)),
+};
+
+test("all adapter workspaces have playground, browser and server coverage", () => {
+  const adapters = root.workspaces.filter((dir) => dir !== "packages/core");
+  assert.deepEqual(new Set(frameworkNames.map((name) => "packages/" + name)), new Set(adapters));
+  assert.deepEqual(new Set(Object.keys(profiles)), new Set(frameworkNames));
 });
 
-test("Angular server rendering", async () => {
-  const html = await renderApplication((context) => bootstrapApplication(Profile, {}, context), {
-    document: "<profile-demo></profile-demo>",
-    url: "http://localhost/",
-    allowedHosts: ["localhost"],
+for (const framework of frameworkNames) {
+  test(`${framework} server rendering preserves the loading, loaded and refresh contract`, async () => {
+    for (const [user, refreshing] of [[null, false], [maya, false], [maya, true]]) {
+      const html = await profiles[framework]({ user, refreshing });
+      const busy = !user || refreshing;
+      const wrapper = html.match(/<div\b[^>]*\bdata-autoskeleton(?=[\s=>])[^>]*>/)?.[0];
+      assert.ok(wrapper, html);
+      assert.match(wrapper, /display:\s*contents/);
+      assert.ok(html.includes(user?.name ?? fake.name()), html);
+      assert.equal(html.includes("data-autoskeleton-layer"), busy, html);
+      const status = html.match(/<span[^>]*role="status"[^>]*>(.*?)<\/span>/)?.[1];
+      assert.equal(status?.replace(/<!--.*?-->/g, ""), busy ? "Loading profile" : "", html);
+      assert.doesNotMatch(html, /data-bone|data-measured/);
+      if (busy) {
+        assert.match(wrapper, /aria-busy="true"/);
+        assert.match(wrapper, /aria-hidden="true"/);
+        assert.match(wrapper, /\binert\b/);
+        assert.match(wrapper, /visibility:\s*hidden/);
+      } else {
+        assert.doesNotMatch(wrapper, /aria-busy|aria-hidden|inert|visibility:\s*hidden/);
+      }
+    }
   });
-  checkLoading(html);
-});
+}
 
-test("Svelte server rendering", async () => {
-  await build({
-    configFile: false,
-    plugins: [svelte()],
-    build: { ssr: "demo/svelte/Profile.svelte", outDir: "demo/svelte/dist" },
-    ssr: { noExternal: ["@autoskeleton/svelte"] },
-    logLevel: "error",
-  });
-  const { default: Component } = await import("../demo/svelte/dist/Profile.js");
-  const { body } = render(Component, { props: { user: null, refreshing: false } });
-  checkLoading(body);
-});
-
-test("Vue server rendering", async () => {
-  const profile = (data, loading = false) => renderVue(h(VueSkeleton, {
-    data, loading, placeholder: fake.name(),
-  }, { default: ({ value, loading }) => h("strong", { "data-busy": loading }, value) }));
-  checkLoading(await profile(null));
-  const loaded = await profile("Ada");
-  assert.match(loaded, /<strong data-busy="false">Ada<\/strong>/);
-  assert.doesNotMatch(loaded, /aria-hidden|inert/);
-  const refresh = await profile("Ada", true);
-  assert.match(refresh, /<strong data-busy="true">Ada<\/strong>/);
-  assert.match(refresh, /aria-busy="true"/);
+test("Vue exposes the selected value and busy state to the slot", async () => {
+  for (const loading of [false, true]) {
+    const html = await renderVue(h(VueSkeleton, { data: "Ada", placeholder: fake.name(), loading }, {
+      default: ({ value, loading }) => h("strong", { "data-busy": loading }, value),
+    }));
+    assert.ok(html.includes(`<strong data-busy="${loading}">Ada</strong>`), html);
+  }
 });
 
 function checkNamed(html) {
@@ -77,31 +108,10 @@ function checkNamed(html) {
   assert.doesNotMatch(html, /Maya Rao|data-measured/);
 }
 
-test("named props reach all four server renderers before the first child render", async () => {
-  const { Named } = await import("../demo/angular/dist/angular/Named.js");
-  checkNamed(await renderApplication((context) => bootstrapApplication(Named, {}, context), {
-    document: "<profile-demo></profile-demo>", url: "http://localhost/", allowedHosts: ["localhost"],
-  }));
-
-  await build({
-    configFile: false,
-    plugins: [svelte(), vue()],
-    build: {
-      ssr: true, outDir: "demo/named/dist",
-      rolldownOptions: { input: {
-        react: "demo/react/Named.tsx",
-        svelte: "demo/svelte/Named.generated.svelte",
-        vue: "demo/vue/Named.vue",
-      } },
-    },
-    ssr: { noExternal: ["@autoskeleton/svelte"] },
-    logLevel: "error",
-  });
-  const { Named: ReactExample } = await import("../demo/named/dist/react.js");
-  const { default: SvelteExample } = await import("../demo/named/dist/svelte.js");
-  const { default: VueExample } = await import("../demo/named/dist/vue.js");
+test("named props reach the server renderers before the first child render", async () => {
   const props = { user: null, users: null, refreshing: false };
-  checkNamed(renderToString(createElement(ReactExample, props)));
-  checkNamed(render(SvelteExample, { props }).body);
-  checkNamed(await renderVue(h(VueExample, props)));
+  checkNamed(await renderAngular(AngularNamed, props));
+  checkNamed(renderToString(createElement(ReactNamed, props)));
+  checkNamed(render(SvelteNamed, { props }).body);
+  checkNamed(await renderVue(h(VueNamed, props)));
 });

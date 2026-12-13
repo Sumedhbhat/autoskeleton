@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { frameworkNames } from "../demo/frameworks";
 import { makeUser } from "../demo/model";
 
-for (const framework of ["react", "angular", "svelte", "vue"]) {
+for (const framework of frameworkNames) {
   test(`${framework} swaps named props before rendering and restores the same children`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

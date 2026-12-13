@@ -11,7 +11,9 @@ const layer = useTemplateRef<HTMLSpanElement>("layer");
 
 watchPostEffect((cleanup) => {
   if (content.value && layer.value) {
-    cleanup(mountSkeleton(content.value, layer.value, props));
+    cleanup(mountSkeleton(content.value, layer.value, {
+      animation: props.animation, injectStyles: props.injectStyles, nonce: props.nonce,
+    }));
   }
 });
 </script>

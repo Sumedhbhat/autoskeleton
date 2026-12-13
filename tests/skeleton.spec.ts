@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { frameworkNames, frameworks } from "../demo/frameworks";
 
-for (const framework of ["react", "angular", "svelte", "vue"]) {
+for (const framework of frameworkNames) {
   test.describe(framework, () => {
     test.beforeEach(async ({ page }) => {
       page.on("pageerror", (error) => { throw error; });
@@ -32,6 +33,10 @@ for (const framework of ["react", "angular", "svelte", "vue"]) {
     test("measures the component, swaps in data and masks a refresh", async ({ page }) => {
       const content = page.locator("[data-autoskeleton]");
       const name = page.locator("h2");
+      await expect(page.locator("nav [aria-current]")).toHaveText(frameworks[framework].label);
+      await expect(page.locator("figcaption")).toHaveText(frameworks[framework].shared.file);
+      await expect(page.locator("[data-autoskeleton] + [data-autoskeleton-layer] + [data-autoskeleton-sr]")).toHaveCount(1);
+      await expect(content).toHaveCSS("display", "contents");
       await expect(content).toHaveAttribute("inert", "");
       await expect(content).toHaveAttribute("aria-busy", "true");
       const status = page.getByRole("status");
@@ -52,6 +57,8 @@ for (const framework of ["react", "angular", "svelte", "vue"]) {
       await expect(name).toHaveText("Maya Rao");
       expect(await page.locator("img").boundingBox()).toEqual(rect);
       await expect(status).toBeEmpty();
+      await expect(page.locator("[data-autoskeleton] + [data-autoskeleton-sr]")).toHaveCount(1);
+      await expect(page.locator("[data-autoskeleton-layer]")).toHaveCount(0);
       await expect(content).not.toHaveAttribute("inert");
       await expect(page.locator("[data-bone]")).toHaveCount(0);
       await page.getByRole("button", { name: "Refreshing" }).click();

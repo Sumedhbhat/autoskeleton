@@ -1,64 +1,35 @@
 import hljs from "highlight.js/lib/core";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
+import { frameworks, frameworkNames } from "./frameworks";
 import { maya } from "./model";
 
 hljs.registerLanguage("typescript", typescript);
 hljs.registerLanguage("xml", xml);
 
-const examples = {
-  vue: {
-    file: "Profile.vue",
-    source: () => import("./vue/Profile.vue?raw"),
-    app: () => import("./vue/main"),
-  },
-  svelte: {
-    file: "Profile.svelte",
-    source: () => import("./svelte/Profile.svelte?raw"),
-    app: () => import("./svelte/main.svelte.js"),
-  },
-  angular: {
-    file: "Profile.ts",
-    source: () => import("./angular/Profile.ts?raw"),
-    app: () => import("./angular/dist/angular/main.js"),
-  },
-  react: {
-    file: "Profile.tsx",
-    source: () => import("./react/Profile.tsx?raw"),
-    app: () => import("./react/main"),
-  },
-};
-
-const namedExamples = {
-  vue: { file: "Named.vue", source: () => import("./vue/Named.vue?raw") },
-  react: { file: "Named.tsx", source: () => import("./react/Named.tsx?raw") },
-  angular: { file: "Named.html", source: () => import("./angular/Named.html?raw") },
-  svelte: { file: "Named.svelte", source: () => import("./svelte/Named.svelte.in?raw") },
-};
-
-const siblingExamples = {
-  vue: { file: "Siblings.vue", source: () => import("./vue/Siblings.vue?raw") },
-  react: { file: "Siblings.tsx", source: () => import("./react/Siblings.tsx?raw") },
-  angular: { file: "Siblings.html", source: () => import("./angular/Siblings.html?raw") },
-  svelte: { file: "Siblings.svelte", source: () => import("./svelte/Siblings.svelte.in?raw") },
-};
-
 const params = new URLSearchParams(location.search);
-const framework = params.get("framework") ?? "react";
+const key = frameworkNames.find((name) => name === params.get("framework")) ?? "react";
 const requested = params.get("example");
 const mode = requested === "siblings" || requested === "named" ? requested : "shared";
-const key = Object.hasOwn(examples, framework) ? framework as keyof typeof examples : "react";
-const example = { shared: examples, named: namedExamples, siblings: siblingExamples }[mode][key];
-for (const link of document.querySelectorAll<HTMLAnchorElement>("nav a, .mode a")) {
-  const url = new URL(link.href);
-  const target = url.searchParams.get("example") ?? mode;
-  const tab = url.searchParams.get("framework") ?? key;
-  if (target === mode && tab === key) link.setAttribute("aria-current", "page");
-  link.href = `?framework=${tab}&example=${target}`;
+const nav = document.querySelector("nav")!;
+for (const name of frameworkNames) {
+  const link = document.createElement("a");
+  link.textContent = frameworks[name].label;
+  link.href = `?framework=${name}&example=${mode}`;
+  if (name === key) link.setAttribute("aria-current", "page");
+  nav.append(link);
 }
+for (const link of document.querySelectorAll<HTMLAnchorElement>(".mode a")) {
+  const target = new URL(link.href).searchParams.get("example");
+  if (target === mode) link.setAttribute("aria-current", "page");
+  link.href = `?framework=${key}&example=${target}`;
+}
+const framework = frameworks[key];
+const example = framework[mode];
 document.querySelector("figcaption")!.textContent = example.file;
-const [source, app] = await Promise.all([example.source(), examples[key].app()]);
-document.querySelector("code")!.innerHTML = hljs.highlight(source.default, { language: key === "svelte" || key === "vue" || (mode !== "shared" && key === "angular") ? "xml" : "typescript" }).value;
+const [source, app] = await Promise.all([example.source(), framework.app()]);
+const language = /\.tsx?$/.test(example.file) ? "typescript" : "xml";
+document.querySelector("code")!.innerHTML = hljs.highlight(source.default, { language }).value;
 const host = document.querySelector<HTMLElement>("profile-demo")!;
 host.dataset.example = mode;
 const render = await app.start(host, mode);

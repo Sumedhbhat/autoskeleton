@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { frameworkNames } from "../demo/frameworks";
 import { makeUser } from "../demo/model";
 
-for (const framework of ["react", "angular", "svelte", "vue"]) {
+for (const framework of frameworkNames) {
   for (const example of ["named", "siblings"]) {
     test(`${framework} ${example} stays in place while the avatar is pending`, async ({ page }) => {
       const siblings = example === "siblings";

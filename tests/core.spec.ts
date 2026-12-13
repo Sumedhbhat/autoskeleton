@@ -91,28 +91,38 @@ test("a nested skeleton stays aligned when its parent resolves first", async ({ 
   await expect(page.locator("main > [data-autoskeleton-layer]")).toHaveCount(0);
 });
 
-test("the skeleton matches an image under a scaled ancestor", async ({ page }) => {
+test("scaled ancestors preserve geometry, corner radii and text gaps", async ({ page }) => {
   await page.route("**/scaled.html", (route) => route.fulfill({
     contentType: "text/html",
     body: `<!doctype html>
       <main style="transform:scale(.5,.75); transform-origin:top left; padding:48px">
         <div data-autoskeleton aria-busy="true">
-          <img style="display:block;margin-left:40px" width="100" height="100" alt="">
+          <img style="display:block;margin-left:40px;border-radius:12px" width="40" height="40" alt="">
+          <section style="width:80px;overflow:hidden;border-radius:20%">
+            <img style="display:block" width="80" height="80" alt="">
+          </section>
+          <p>First<span style="margin-left:30px">Second</span></p>
         </div>
         <span data-autoskeleton-layer></span>
       </main>
       <script type="module">
         import { mountSkeleton } from "./core.js";
-        mountSkeleton(document.querySelector("div"), document.querySelector("span"));
+        mountSkeleton(document.querySelector("div"), document.querySelector("[data-autoskeleton-layer]"));
       </script>`,
   }));
   await page.goto("/scaled.html");
-  const bone = page.locator("[data-bone=block]");
-  await expect(bone).toBeVisible();
-  expect(await bone.boundingBox()).toEqual(await page.locator("img").boundingBox());
+  const bones = page.locator("[data-bone=block]");
+  await expect(bones).toHaveCount(2);
+  for (const [i, radius] of ["12px", "16px"].entries()) {
+    const bone = bones.nth(i);
+    await expect(bone).toBeVisible();
+    expect(await bone.boundingBox()).toEqual(await page.locator("img").nth(i).boundingBox());
+    expect.soft(await bone.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe(radius);
+  }
+  expect(await page.locator("[data-bone=text]").count()).toBe(2);
 });
 
-test("a loaded child doesn't interrupt the parent's pending image fill", async ({ page }) => {
+test("the last busy wrapper to reveal covers pending images in either order", async ({ page }) => {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/avatar.svg", async (route) => {
@@ -123,36 +133,47 @@ test("a loaded child doesn't interrupt the parent's pending image fill", async (
     contentType: "text/html",
     body: `<!doctype html>
       <div data-autoskeleton aria-busy="true">
-        <div data-autoskeleton><img width="64" height="64" alt=""></div>
+        <div data-autoskeleton aria-busy="true"><img width="64" height="64" alt=""></div>
       </div>
-      <span data-autoskeleton-layer></span>
-      <button>Toggle parent</button>
+      <button>Toggle parent</button><button>Toggle child</button>
       <script type="module">
         import { mountSkeleton } from "./core.js";
-        const outer = document.querySelector("div");
-        const layer = outer.nextElementSibling;
-        let stop = mountSkeleton(outer, layer);
-        document.querySelector("button").onclick = () => {
-          if (outer.hasAttribute("aria-busy")) {
-            document.querySelector("img").src = "/avatar.svg";
-            outer.removeAttribute("aria-busy");
-            stop();
-          } else {
-            outer.setAttribute("aria-busy", "true");
-            stop = mountSkeleton(outer, layer);
-          }
-        };
+        const image = document.querySelector("img");
+        document.querySelectorAll("div").forEach((content, i) => {
+          const layer = document.createElement("span");
+          layer.setAttribute("data-autoskeleton-layer", "");
+          content.after(layer);
+          let stop = mountSkeleton(content, layer);
+          document.querySelectorAll("button")[i].onclick = () => {
+            if (content.hasAttribute("aria-busy")) {
+              if (!image.src) image.src = "/avatar.svg";
+              content.removeAttribute("aria-busy");
+              stop();
+              layer.remove();
+            } else {
+              content.setAttribute("aria-busy", "true");
+              content.after(layer);
+              stop = mountSkeleton(content, layer);
+            }
+          };
+        });
       </script>`,
   }));
   await page.goto("/image.html");
   const image = page.locator("img");
-  const toggle = page.getByRole("button");
+  const parent = page.getByRole("button", { name: "Toggle parent" });
+  const child = page.getByRole("button", { name: "Toggle child" });
   try {
-    await toggle.click();
-    await expect(image).toHaveAttribute("data-autoskeleton-image", "");
-    await toggle.click();
+    await child.click();
     await expect(image).not.toHaveAttribute("data-autoskeleton-image");
-    await toggle.click();
+    await parent.click();
+    await expect(image).toHaveAttribute("data-autoskeleton-image", "");
+    await parent.click();
+    await expect(image).not.toHaveAttribute("data-autoskeleton-image");
+    await child.click();
+    await parent.click();
+    await expect(image).not.toHaveAttribute("data-autoskeleton-image");
+    await child.click();
     await expect(image).toHaveAttribute("data-autoskeleton-image", "");
   } finally {
     release();
