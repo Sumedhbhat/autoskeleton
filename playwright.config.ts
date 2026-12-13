@@ -11,17 +11,15 @@ export default defineConfig({
   // One retry in CI so a slow runner shows up as "flaky" in the report instead
   // of failing the PR; real failures still fail twice.
   retries: CI ? 1 : 0,
-  workers: CI ? 2 : undefined,
+  workers: 2,
   reporter: CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://127.0.0.1:5174",
-    // Locally use the installed Chrome; CI installs Playwright's Chromium.
-    channel: CI ? undefined : "chrome",
     viewport: { width: 1280, height: 900 },
     trace: "on-first-retry",
   },
   webServer: {
-    command: "npx vite --config demo/vite.config.ts --port 5174",
+    command: process.env.TEST_DEV ? "npx vite --config demo/vite.config.ts --port 5174" : "npx vite preview --config demo/vite.config.ts --host 127.0.0.1 --port 5174",
     url: "http://127.0.0.1:5174",
     reuseExistingServer: !CI,
   },

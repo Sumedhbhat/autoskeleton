@@ -67,7 +67,7 @@ jobs:
         run: npm run check:package
 
       - name: Show package contents
-        run: npm pack --dry-run
+        run: npm pack --workspaces --dry-run
 
   e2e:
     name: E2E (React ${{ matrix.react }})
@@ -97,7 +97,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright tests
+      - name: Test React, Angular, Svelte and Vue in Chromium
         run: npm test
 
       - name: Upload report

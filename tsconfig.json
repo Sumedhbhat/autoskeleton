@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
@@ -8,11 +8,11 @@
     "noUncheckedIndexedAccess": true,
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "skipLibCheck": true,
-    "esModuleInterop": true,
     "isolatedModules": true,
+    "verbatimModuleSyntax": true,
     "noEmit": true,
-    "types": ["node", "vite/client"],
-    "paths": { "@autoskeleton/react": ["./src/index.ts"] }
+    "types": ["node", "vite/client"]
   },
-  "include": ["src", "demo", "tests"]
+  "include": ["packages/*/src", "demo", "tests", "*.config.ts"],
+  "exclude": ["**/dist", "node_modules"]
 }
