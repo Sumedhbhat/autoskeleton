@@ -67,7 +67,7 @@ jobs:
         run: npm run check:package
 
       - name: Show package contents
-        run: npm pack --dry-run
+        run: npm pack --workspaces --dry-run
 
   e2e:
     name: E2E (React ${{ matrix.react }})
@@ -90,15 +90,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Use React 18
+      - name: Use React 18 and the minimum supported Svelte and Vue versions
         if: matrix.react == '18'
-        run: npm install --no-save react@18.3.1 react-dom@18.3.1
+        run: npm install --no-save react@18.3.1 react-dom@18.3.1 svelte@5.46.4 vue@3.5.0
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright tests
+      - name: Test React, Angular, Svelte and Vue in Chromium
         run: npm test
+
+      - name: Check server rendering with older framework versions
+        if: matrix.react == '18'
+        run: node --test tests/ssr.test.mjs
 
       - name: Upload report
         if: failure()

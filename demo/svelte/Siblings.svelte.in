@@ -1,0 +1,18 @@
+<script lang="ts">
+  import { Skeleton, fake } from "@autoskeleton/svelte";
+  import Avatar from "./Avatar.svelte";
+  import UserDetails from "./UserDetails.svelte";
+  import FriendList from "./FriendList.svelte";
+  import { makeUser, type ExampleProps } from "../model";
+
+  let { user, users, refreshing }: ExampleProps = $props();
+  const loading = $derived(!user || !users || refreshing);
+  const fakeUser = makeUser(0);
+  const fakeFriends = fake.list(2, makeUser);
+</script>
+
+<Skeleton {loading} user={fakeUser} friends={fakeFriends}>
+  <Avatar user={user!} />
+  <UserDetails user={user!} />
+  <FriendList friends={users!} />
+</Skeleton>

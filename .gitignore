@@ -7,3 +7,9 @@ node_modules
 playwright-report
 test-results
 VERSION
+packages/*/LICENSE
+packages/*/README.md
+packages/*/skill
+packages/svelte/.svelte-kit
+demo/angular/*.generated.html
+demo/svelte/*.generated.svelte

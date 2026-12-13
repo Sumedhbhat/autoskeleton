@@ -1,0 +1,52 @@
+{
+  "name": "@autoskeleton/vue",
+  "version": "0.2.0",
+  "description": "Automatic loading skeletons from your rendered components. Vue 3 adapter.",
+  "license": "MIT",
+  "author": "Sumedh Bhat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sumedhbhat/autoskeleton.git",
+    "directory": "packages/vue"
+  },
+  "homepage": "https://github.com/Sumedhbhat/autoskeleton#readme",
+  "bugs": {
+    "url": "https://github.com/Sumedhbhat/autoskeleton/issues"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "VERSION",
+    "skill"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "vite build && vue-tsc -p tsconfig.json --emitDeclarationOnly && node fix-declarations.mjs",
+    "check": "publint --strict && attw --pack . --profile esm-only --exclude-entrypoints styles.css"
+  },
+  "dependencies": {
+    "@autoskeleton/core": "0.2.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}

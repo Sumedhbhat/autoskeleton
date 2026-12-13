@@ -51,11 +51,8 @@ Runs were graded against the library as it was at the time (v1 before
 viewport culling); directories in `runs/` hold each model's actual code and
 `grade.json`.
 
-## Running
+## Reproducing the historical runs
 
-```sh
-npm run build && evals/refresh-lib.sh        # pack the library into the templates
-evals/new-run.sh my-run template-v2          # fresh copy in evals/runs/my-run
-# ...let an agent work in evals/runs/my-run...
-node evals/grade-v2.mjs evals/runs/my-run    # or grade.mjs for template/
-```
+The templates and grading scripts use the React 0.1 API. Run them from
+the pre-rewrite revision (`1c65266`). For the current adapters, run
+`npm test` and `npm run test:ssr` from the workspace root.
