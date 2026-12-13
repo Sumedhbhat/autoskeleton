@@ -66,8 +66,9 @@ effects. Omit it for a purely presentational card.
 
 For lists use `fake.list(5, i => ({ id: fake.id(i), name: fake.name(i) }))`
 as the array placeholder. Use `fake.id(i, "number")` for numeric keys. Wrap
-the entire list or table to keep a valid DOM. Keep existing pages visible
-when loading more. Put only the pending page inside its own wrapper.
+the entire list or table to keep a valid DOM. For pagination, keep existing
+rows visible and put a separate pending list after the loaded list. Never put
+the wrapper's `div` directly inside a `ul`, `ol`, `table` or `tbody`.
 
 Use `data-skeleton="block"` for charts and `data-skeleton="ignore"` for
 irrelevant subtrees. Customize with `animation="pulse"`, `animation="none"`

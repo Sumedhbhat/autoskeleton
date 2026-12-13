@@ -113,9 +113,12 @@ existing data and pass `loading` to hide it temporarily.
 **Your component runs while loading.** Keep network calls and analytics outside
 it, or guard them with the second argument to the React render function or
 Svelte snippet. Vue exposes `loading` in the slot and Angular exposes
-`state.busy()`. The library
-makes the measured content inert and hides it from assistive technology.
-Pass `label="Loading profile"` for a separate status message.
+`state.busy()`. The library makes the measured content inert and hides it
+from assistive technology. Keep refresh controls outside the wrapper so they
+retain keyboard focus. Pass `label="Loading profile"` to keep a status region
+mounted and update its text on refresh. Initial announcements depend on the
+screen reader. Apply classes, IDs and data attributes to your own content or
+a parent element. The adapters do not guarantee attribute forwarding.
 
 For a steady handoff, match the expected row count and text wrapping and set
 image dimensions. If an image is still loading when data arrives, the core
@@ -165,6 +168,27 @@ Keep loaded pages outside the wrapper when adding another page. Wrap the
 whole list or table so its children stay valid HTML. The content wrapper is
 a `div` with `display: contents`. It cannot go directly inside a `tbody` or `ul`.
 Content rendered elsewhere through a portal is outside the measured subtree.
+
+### Siblings and nested lists
+
+When several components load together, share one value across them. When a
+list has its own request, give it a nested wrapper. In this Vue example the
+avatar and details appear as soon as the user arrives. The friends can keep
+loading in place. Use `pending` and `pendingUsers` from the examples above.
+
+```vue
+<Skeleton :data="user" :placeholder="pending" v-slot="{ value: person }">
+  <Avatar :user="person" />
+  <UserDetails :user="person" />
+  <Skeleton :data="friends" :placeholder="pendingUsers" v-slot="{ value: rows }">
+    <FriendList :friends="rows" />
+  </Skeleton>
+</Skeleton>
+```
+
+For a single request with nested data, put the array in the placeholder
+itself, for example `{ ...pending, friends: pendingUsers }`. Pass
+`person.friends` straight to the list inside the outer wrapper.
 
 ## Appearance and server rendering
 

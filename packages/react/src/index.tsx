@@ -28,7 +28,7 @@ export function Skeleton<T>(props: SkeletonProps<T>) {
         {children(value, loading)}
       </div>
       {loading && <span ref={layer} data-autoskeleton-layer="" aria-hidden="true" />}
-      {loading && label && <span role="status" data-autoskeleton-sr="">{label}</span>}
+      {label && <span role="status" data-autoskeleton-sr="">{loading ? label : ""}</span>}
     </>
   );
 }

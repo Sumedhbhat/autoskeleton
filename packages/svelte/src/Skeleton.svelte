@@ -21,5 +21,5 @@
 </div>
 {#if resolved.loading}
   <span bind:this={layer} data-autoskeleton-layer="" aria-hidden="true"></span>
-  {#if label}<span role="status" data-autoskeleton-sr="">{label}</span>{/if}
 {/if}
+{#if label}<span role="status" data-autoskeleton-sr="">{resolved.loading ? label : ""}</span>{/if}

@@ -29,18 +29,21 @@ const LEAF_BOX =
   ":not(:has(:not(span,a,b,i,em,strong,small,mark,code,abbr,time,kbd,sub,sup,s,u,q,br,wbr,svg,svg *)))";
 
 export const autoskeletonCss = `
+[data-autoskeleton],[data-autoskeleton-host]{display:contents}
 [data-autoskeleton][aria-busy="true"]{visibility:hidden}
 ${PENDING}{color:transparent!important}
 ${PENDING} *{color:transparent!important;text-decoration-color:transparent!important;visibility:visible!important}
 ${PENDING} :where(${MEDIA}){background:${BONE}!important;border-color:transparent!important;box-shadow:none!important;object-position:-99999px 0;fill:transparent;stroke:transparent}
+${PENDING} :where(iframe,canvas,object,embed,video){visibility:hidden!important}
 ${PENDING} :where(${LEAF_BOX}){background:${BONE}!important;border-color:transparent!important;box-shadow:none!important}
 :where(${PENDING} ${LEAF_BOX}){border-radius:var(--autoskeleton-text-radius,4px)}
 ${PENDING} :where(${MEDIA},${LEAF_BOX}) *{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
 [data-autoskeleton][aria-busy="true"][data-measured] *{visibility:hidden!important}
 [data-autoskeleton][aria-busy="true"][data-measured] [data-skeleton="keep"],
 [data-autoskeleton][aria-busy="true"][data-measured] [data-skeleton="keep"] *{visibility:visible!important}
-[data-autoskeleton-layer]{display:block;position:absolute;width:0;height:0;overflow:visible;visibility:visible;pointer-events:none;z-index:var(--autoskeleton-z,1)}
-[data-autoskeleton][aria-busy="true"] [data-autoskeleton-layer]{display:none}
+[data-autoskeleton-layer]{display:block;position:absolute;box-sizing:border-box;width:1px;height:1px;margin:-1px 0 0 -1px;padding:0;border:0;overflow:visible;visibility:visible;pointer-events:none;z-index:var(--autoskeleton-z,1)}
+/* Preserve a nested layer's origin while its parent is busy. */
+[data-autoskeleton][aria-busy="true"] [data-autoskeleton-layer]{visibility:hidden!important}
 [data-autoskeleton-layer] [data-bone]{display:block;position:absolute;box-sizing:border-box;overflow:hidden;background:var(--autoskeleton-color,rgba(128,128,128,.18));border-radius:var(--autoskeleton-radius,4px)}
 [data-autoskeleton-layer] [data-bone="text"]{border-radius:var(--autoskeleton-text-radius,4px)}
 [data-autoskeleton-layer] [data-bone="surface"]{background:transparent;overflow:visible}

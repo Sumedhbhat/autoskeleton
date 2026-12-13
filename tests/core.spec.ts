@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("the standalone core masks a long list and releases observers on cleanup", async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.route("**/core.js", (route) => route.fulfill({
     path: "packages/core/dist/index.js", contentType: "text/javascript",
   }));
+});
+
+test("the standalone core masks a long list and releases observers on cleanup", async ({ page }) => {
   await page.route("**/list.html", (route) => route.fulfill({
     contentType: "text/html",
     body: `<!doctype html>
@@ -38,4 +41,132 @@ test("the standalone core masks a long list and releases observers on cleanup", 
   await page.setViewportSize({ width: 640, height: 480 });
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(bars).toHaveCount(0);
+});
+
+test("a nested skeleton stays aligned when its parent resolves first", async ({ page }) => {
+  await page.route("**/nested.html", (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html>
+      <main style="padding: 200px 0 0 300px">
+        <div data-autoskeleton aria-busy="true">
+          <section>
+            <div data-autoskeleton aria-busy="true"><span>Nested profile</span></div>
+            <span data-autoskeleton-layer></span>
+            <span data-autoskeleton-sr role="status">Loading profile</span>
+          </section>
+        </div>
+        <span data-autoskeleton-layer></span>
+      </main>
+      <button>Reveal parent</button>
+      <script type="module">
+        import { mountSkeleton } from "./core.js";
+        const [outer, inner] = document.querySelectorAll("div");
+        const stop = mountSkeleton(outer, outer.nextElementSibling);
+        mountSkeleton(inner, inner.nextElementSibling);
+        document.querySelector("button").onclick = () => {
+          outer.removeAttribute("aria-busy");
+          stop();
+          outer.nextElementSibling.remove();
+        };
+      </script>`,
+  }));
+  await page.goto("/nested.html");
+  const inner = page.locator("section [data-bone=text]");
+  await expect(inner).toHaveCount(1);
+  await expect(inner).toBeHidden();
+  await expect(page.locator("main > [data-autoskeleton-layer] [data-bone=text]")).toHaveCount(1);
+  await expect(page.locator("section div")).toHaveCSS("display", "contents");
+  await page.getByRole("button").click();
+  await expect(inner).toBeVisible();
+  const offset = await inner.evaluate((bone) => {
+    const bar = bone.getBoundingClientRect();
+    const text = document.querySelector("section div span")!.getBoundingClientRect();
+    return {
+      x: Math.abs(bar.left - text.left),
+      y: Math.abs((bar.top + bar.bottom - text.top - text.bottom) / 2),
+    };
+  });
+  expect(offset.x).toBeLessThan(1);
+  expect(offset.y).toBeLessThan(1);
+  await expect(page.locator("main > [data-autoskeleton-layer]")).toHaveCount(0);
+});
+
+test("the skeleton matches an image under a scaled ancestor", async ({ page }) => {
+  await page.route("**/scaled.html", (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html>
+      <main style="transform:scale(.5,.75); transform-origin:top left; padding:48px">
+        <div data-autoskeleton aria-busy="true">
+          <img style="display:block;margin-left:40px" width="100" height="100" alt="">
+        </div>
+        <span data-autoskeleton-layer></span>
+      </main>
+      <script type="module">
+        import { mountSkeleton } from "./core.js";
+        mountSkeleton(document.querySelector("div"), document.querySelector("span"));
+      </script>`,
+  }));
+  await page.goto("/scaled.html");
+  const bone = page.locator("[data-bone=block]");
+  await expect(bone).toBeVisible();
+  expect(await bone.boundingBox()).toEqual(await page.locator("img").boundingBox());
+});
+
+test("a loaded child doesn't interrupt the parent's pending image fill", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/avatar.svg", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  await page.route("**/image.html", (route) => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html>
+      <div data-autoskeleton aria-busy="true">
+        <div data-autoskeleton><img width="64" height="64" alt=""></div>
+      </div>
+      <span data-autoskeleton-layer></span>
+      <button>Toggle parent</button>
+      <script type="module">
+        import { mountSkeleton } from "./core.js";
+        const outer = document.querySelector("div");
+        const layer = outer.nextElementSibling;
+        let stop = mountSkeleton(outer, layer);
+        document.querySelector("button").onclick = () => {
+          if (outer.hasAttribute("aria-busy")) {
+            document.querySelector("img").src = "/avatar.svg";
+            outer.removeAttribute("aria-busy");
+            stop();
+          } else {
+            outer.setAttribute("aria-busy", "true");
+            stop = mountSkeleton(outer, layer);
+          }
+        };
+      </script>`,
+  }));
+  await page.goto("/image.html");
+  const image = page.locator("img");
+  const toggle = page.getByRole("button");
+  try {
+    await toggle.click();
+    await expect(image).toHaveAttribute("data-autoskeleton-image", "");
+    await toggle.click();
+    await expect(image).not.toHaveAttribute("data-autoskeleton-image");
+    await toggle.click();
+    await expect(image).toHaveAttribute("data-autoskeleton-image", "");
+  } finally {
+    release();
+  }
+  await expect(image).not.toHaveAttribute("data-autoskeleton-image");
+});
+
+test("server CSS conceals embedded content before hydration", async ({ page }) => {
+  await page.setContent(`<div data-autoskeleton aria-busy="true">
+    <iframe srcdoc="<p>Embedded content</p>"></iframe><canvas></canvas>
+  </div>`);
+  await page.addStyleTag({ path: "packages/core/dist/styles.css" });
+  for (const selector of ["iframe", "canvas"]) {
+    await expect(page.locator(selector)).toHaveCSS("visibility", "hidden");
+    expect(await page.locator(selector).evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(0);
+  }
 });

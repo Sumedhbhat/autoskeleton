@@ -33,6 +33,9 @@ export interface BoneLayout {
 }
 
 export interface MeasureOptions {
+  /** Viewport pixels per local CSS pixel for an axis-aligned overlay. */
+  scaleX?: number;
+  scaleY?: number;
   /**
    * Text bar height as a fraction of the font size. Real text lines are
    * ~1.2em tall; a bar of ~0.7em reads as "a line of text".
@@ -303,9 +306,10 @@ function isLeafish(el: Element): boolean {
 }
 
 export function measureBones(roots: Iterable<Node>, origin: { left: number; top: number }, opts: MeasureOptions = {}): BoneLayout {
-  const textHeight = opts.textHeight ?? 0.72;
+  const { scaleX = 1, scaleY = 1 } = opts;
+  const textHeight = (opts.textHeight ?? 0.72) * scaleY;
   const surfaces = opts.surfaces ?? true;
-  const maxControlHeight = opts.maxControlHeight ?? 56;
+  const maxControlHeight = (opts.maxControlHeight ?? 56) * scaleY;
 
   const blocks: Bone[] = [];
   const surfaceBones: Bone[] = [];
@@ -355,7 +359,7 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
     if (node.nodeType !== 1) return;
     const el = node as Element;
     const tag = el.tagName.toUpperCase();
-    if (SKIP_TAGS.has(tag) || el.hasAttribute(LAYER_ATTR)) return;
+    if (SKIP_TAGS.has(tag) || el.hasAttribute(LAYER_ATTR) || el.hasAttribute("data-autoskeleton-sr")) return;
     const hint = el.getAttribute(HINT_ATTR);
     if (hint === "ignore") return;
 
@@ -423,7 +427,7 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
         !tableish &&
         h <= maxControlHeight &&
         isLeafish(el) &&
-        (cs.display.startsWith("inline") || w <= 240 || CONTROL_ROLES.has(el.getAttribute("role") || ""));
+        (cs.display.startsWith("inline") || w <= 240 * scaleX || CONTROL_ROLES.has(el.getAttribute("role") || ""));
       if (isControl && hint !== "surface") {
         // Buttons, chips, badges, pills: one rounded block.
         pushBlock(rect, cs, clip);
@@ -489,15 +493,23 @@ export function measureBones(roots: Iterable<Node>, origin: { left: number; top:
     };
   });
 
-  const bones = [...surfaceBones, ...blocks, ...textBones].map(roundBone);
+  // Clip and merge in viewport coordinates. Convert the final geometry
+  // once so positioning inside a transformed ancestor won't scale it twice.
+  const bones = [...surfaceBones, ...blocks, ...textBones];
+  for (const bone of bones) {
+    bone.x = round(bone.x / scaleX);
+    bone.y = round(bone.y / scaleY);
+    bone.w = round(bone.w / scaleX);
+    bone.h = round(bone.h / scaleY);
+  }
   if (bounds.left === Infinity) return { bones, width: 0, height: 0, left: 0, top: 0 };
   return {
     bones,
     ...(culled ? { culled } : {}),
-    left: round(bounds.left - origin.left),
-    top: round(bounds.top - origin.top),
-    width: round(bounds.right - bounds.left),
-    height: round(bounds.bottom - bounds.top),
+    left: round((bounds.left - origin.left) / scaleX),
+    top: round((bounds.top - origin.top) / scaleY),
+    width: round((bounds.right - bounds.left) / scaleX),
+    height: round((bounds.bottom - bounds.top) / scaleY),
   };
 }
 
@@ -535,12 +547,4 @@ export function mergeTextLines(texts: TextRect[]): TextRect[] {
 
 function round(n: number): number {
   return Math.round(n * 10) / 10;
-}
-
-function roundBone(b: Bone): Bone {
-  b.x = round(b.x);
-  b.y = round(b.y);
-  b.w = round(b.w);
-  b.h = round(b.h);
-  return b;
 }

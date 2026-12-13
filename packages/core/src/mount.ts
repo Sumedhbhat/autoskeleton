@@ -5,11 +5,14 @@ import { injectStyles } from "./styles";
 // The new src can still be fetching when the framework removes the layer.
 // Keep the image's own box filled independently, without delaying any other
 // content or interfering with lazy loading. Ignore stale completions on retry.
+const BUSY = '[data-autoskeleton][aria-busy="true"]';
 const pendingImages = new WeakMap<HTMLImageElement, AbortController>();
 
 function coverPendingImages(content: HTMLElement) {
   for (const image of content.querySelectorAll("img")) {
-    if (image.complete || image.closest("[data-autoskeleton]") !== content) continue;
+    // A loaded nested wrapper has no cleanup of its own. The last busy
+    // ancestor to resolve covers the image, regardless of nesting depth.
+    if (image.complete || image.closest(BUSY)) continue;
     pendingImages.get(image)?.abort();
     const controller = new AbortController();
     pendingImages.set(image, controller);
@@ -79,7 +82,7 @@ function paint(bone: Bone, layout: BoneLayout) {
  */
 export function mountSkeleton(content: HTMLElement, layer: HTMLElement, options: SkeletonOptions = {}) {
   for (const image of content.querySelectorAll<HTMLImageElement>("img[data-autoskeleton-image]")) {
-    if (image.closest("[data-autoskeleton]") !== content) continue;
+    if (image.closest(BUSY) !== content) continue;
     pendingImages.get(image)?.abort();
     pendingImages.delete(image);
     image.removeAttribute("data-autoskeleton-image");
@@ -96,7 +99,12 @@ export function mountSkeleton(content: HTMLElement, layer: HTMLElement, options:
     const clip = ancestorClip(content, layer);
     // Keep one viewport of overscan so fast scrolling rarely reveals an empty row.
     const margin = window.innerHeight;
-    const layout = measureBones(content.childNodes, layer.getBoundingClientRect(), {
+    // A one-CSS-pixel layer gives us the effective ancestor scale in
+    // viewport pixels, even when several ancestors are scaled.
+    const origin = layer.getBoundingClientRect();
+    const layout = measureBones(content.childNodes, origin, {
+      scaleX: origin.width || 1,
+      scaleY: origin.height || 1,
       clip,
       cull: { left: -margin, top: -margin, right: window.innerWidth + margin, bottom: margin * 2 },
     });

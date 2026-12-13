@@ -34,7 +34,9 @@ for (const framework of ["react", "angular", "svelte", "vue"]) {
       const name = page.locator("h2");
       await expect(content).toHaveAttribute("inert", "");
       await expect(content).toHaveAttribute("aria-busy", "true");
-      await expect(page.getByRole("status")).toHaveText("Loading profile");
+      const status = page.getByRole("status");
+      await expect(status).toHaveText("Loading profile");
+      const liveRegion = await status.elementHandle();
       await expect(name).toBeHidden();
       await expect(page.locator("[data-bone=text]")).toHaveCount(3);
       const avatar = page.locator("[data-bone=block]").first();
@@ -49,13 +51,15 @@ for (const framework of ["react", "angular", "svelte", "vue"]) {
       await expect(name).toBeVisible();
       await expect(name).toHaveText("Maya Rao");
       expect(await page.locator("img").boundingBox()).toEqual(rect);
-      await expect(page.getByRole("status")).toHaveCount(0);
+      await expect(status).toBeEmpty();
       await expect(content).not.toHaveAttribute("inert");
       await expect(page.locator("[data-bone]")).toHaveCount(0);
       await page.getByRole("button", { name: "Refreshing" }).click();
       await expect(name).toHaveText("Maya Rao");
       await expect(name).toBeHidden();
       await expect(avatar).toBeVisible();
+      await expect(status).toHaveText("Loading profile");
+      expect(await liveRegion!.evaluate((el) => el.isConnected)).toBe(true);
       await page.getByRole("button", { name: "Loading" }).click();
       await expect(name).not.toHaveText("Maya Rao");
       await expect(page.locator("[data-autoskeleton-layer]")).toHaveCount(1);

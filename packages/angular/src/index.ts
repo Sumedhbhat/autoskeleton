@@ -7,7 +7,7 @@ export type { SkeletonProps } from "@autoskeleton/core";
 @Component({
   selector: "auto-skeleton",
   standalone: true,
-  host: { style: "display: contents" },
+  host: { "data-autoskeleton-host": "", style: "display: contents" },
   template: `
     <div #content data-autoskeleton style="display: contents"
       [style.visibility]="busy() ? 'hidden' : null"
@@ -18,9 +18,9 @@ export type { SkeletonProps } from "@autoskeleton/core";
     </div>
     @if (busy()) {
       <span #layer data-autoskeleton-layer aria-hidden="true"></span>
-      @if (label()) {
-        <span role="status" data-autoskeleton-sr>{{ label() }}</span>
-      }
+    }
+    @if (label()) {
+      <span role="status" data-autoskeleton-sr>{{ busy() ? label() : '' }}</span>
     }
   `,
 })

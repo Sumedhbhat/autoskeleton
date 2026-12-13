@@ -23,8 +23,6 @@ watchPostEffect((cleanup) => {
     :inert="state.loading">
     <slot :value="state.value" :loading="state.loading" />
   </div>
-  <template v-if="state.loading">
-    <span ref="layer" data-autoskeleton-layer="" aria-hidden="true"></span>
-    <span v-if="label" role="status" data-autoskeleton-sr="">{{ label }}</span>
-  </template>
+  <span v-if="state.loading" ref="layer" data-autoskeleton-layer="" aria-hidden="true"></span>
+  <span v-if="label" role="status" data-autoskeleton-sr="">{{ state.loading ? label : "" }}</span>
 </template>
