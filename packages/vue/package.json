@@ -1,6 +1,6 @@
 {
   "name": "@autoskeleton/vue",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Automatic loading skeletons from your rendered components. Vue 3 adapter.",
   "license": "MIT",
   "author": "Sumedh Bhat",
@@ -44,7 +44,7 @@
     "check": "publint --strict && attw --pack . --profile esm-only --exclude-entrypoints styles.css"
   },
   "dependencies": {
-    "@autoskeleton/core": "0.2.0"
+    "@autoskeleton/core": "0.3.0"
   },
   "peerDependencies": {
     "vue": "^3.5.0"

@@ -1,6 +1,6 @@
 {
   "name": "@autoskeleton/angular",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Automatic loading skeletons from your rendered components. Angular standalone component.",
   "license": "MIT",
   "author": "Sumedh Bhat",
@@ -44,7 +44,7 @@
     "check": "publint --strict"
   },
   "dependencies": {
-    "@autoskeleton/core": "0.2.0",
+    "@autoskeleton/core": "0.3.0",
     "tslib": "^2.3.0"
   },
   "peerDependencies": {

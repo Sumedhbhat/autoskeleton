@@ -1,6 +1,6 @@
 {
   "name": "@autoskeleton/react",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Automatic loading skeletons from your rendered components. React adapter.",
   "license": "MIT",
   "author": "Sumedh Bhat",
@@ -50,7 +50,7 @@
     "check": "publint --strict && attw --pack . --profile node16 --exclude-entrypoints styles.css"
   },
   "dependencies": {
-    "@autoskeleton/core": "0.2.0"
+    "@autoskeleton/core": "0.3.0"
   },
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0"

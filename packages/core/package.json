@@ -1,6 +1,6 @@
 {
   "name": "@autoskeleton/core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Automatic loading skeletons from your rendered components. Framework-independent DOM engine.",
   "license": "MIT",
   "author": "Sumedh Bhat",
